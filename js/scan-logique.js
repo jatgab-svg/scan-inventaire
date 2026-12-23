@@ -172,26 +172,46 @@ function toucheQuantite(valeur, touche, neuve) {
   return { valeur: n, neuve: false };
 }
 
+/* --- Identifiant du terminal --- */
+
+const SIGNES_ID = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // 32 signes, sans 0/O ni 1/I
+
+// Quatre octets aléatoires -> « TC22-7F3A »
+function genererIdTerminal(octets) {
+  return "TC22-" + Array.from(octets).slice(0, 4).map(function (o) { return SIGNES_ID[o % 32]; }).join("");
+}
+
+// Nom saisi -> majuscules, espaces remplacés par des tirets ; null s'il est refusé.
+function lireIdTerminal(texte) {
+  const t = String(texte).trim().replace(/\s+/g, "-").toUpperCase();
+  return /^[A-Z0-9][A-Z0-9-]{0,19}$/.test(t) ? t : null;
+}
+
 /* --- Export --- */
 
-// inventaire_<compteurs>_<AAAA-MM-JJ_HHhMM>.csv (date et heure de l'export)
-function nomExport(compteurs, maintenant) {
-  return "inventaire_" + (pourNomFichier(compteurs) || "sans_nom") + "_" + localDayKey(maintenant) + "_" +
+// inventaire_<id_terminal>_<compteurs>_<AAAA-MM-JJ_HHhMM>.csv (date et heure de l'export)
+function nomExport(idTerminal, compteurs, maintenant) {
+  return "inventaire_" + pourNomFichier(idTerminal) + "_" + (pourNomFichier(compteurs) || "sans_nom") + "_" + localDayKey(maintenant) + "_" +
     pad2(maintenant.getHours()) + "h" + pad2(maintenant.getMinutes()) + ".csv";
 }
 
-function contenuExport(etat) {
+function contenuExport(etat, idTerminal, maintenant) {
+  const horodatage = horodatageIso(maintenant);
   const lignes = etat.lignes.slice().sort(function (a, b) {
     return comparerCodes(a.trouve, b.trouve) || comparerCodes(a.retenu, b.retenu) ||
       (a.ean < b.ean ? -1 : a.ean > b.ean ? 1 : 0) || CHOIX.indexOf(a.choix) - CHOIX.indexOf(b.choix);
   });
   return versCsv([COLONNES_COMPTAGE].concat(lignes.map(function (l) {
-    return [l.trouve, l.retenu, l.ean, l.choix, l.quantite, etat.compteurs, etat.date];
+    return [idTerminal, horodatage, l.trouve, l.retenu, l.ean, l.choix, l.quantite, etat.compteurs, etat.date];
   })));
 }
 
-function fichierExport(etat, maintenant) {
-  return { nom: nomExport(etat.compteurs, maintenant), contenu: contenuExport(etat), type: "text/csv" };
+function fichierExport(etat, idTerminal, maintenant) {
+  return {
+    nom: nomExport(idTerminal, etat.compteurs, maintenant),
+    contenu: contenuExport(etat, idTerminal, maintenant),
+    type: "text/csv",
+  };
 }
 
 function noterExport(etat, maintenant) {

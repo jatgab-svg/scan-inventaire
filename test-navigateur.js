@@ -7,6 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
 
+const CSP = require("./csp.js");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".json": "application/json", ".png": "image/png" };
 const CAPTURES = process.env.CAPTURES || null; // dossier de captures d'écran, facultatif
@@ -31,6 +32,12 @@ const A = ean(101), B = ean(102);
 
 (async function () {
   const serveur = http.createServer(function (req, res) {
+    const csp = req.url.match(/^\/essai-csp\/(\w+)$/); // page fictive portant une des politiques de csp.js
+    if (csp) {
+      res.writeHead(200, { "Content-Type": TYPES[".html"] });
+      res.end('<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="' + CSP[csp[1]] + '"><title>essai</title>');
+      return;
+    }
     const f = path.join(__dirname, path.normalize(decodeURIComponent(req.url.split("?")[0])).replace(/^\/$/, "/index.html"));
     if (!f.startsWith(__dirname) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { "Content-Type": TYPES[path.extname(f)] || "application/octet-stream" });
@@ -127,6 +134,11 @@ const A = ean(101), B = ean(102);
   await scanner(A);
   verifier("totaux", [await texte("#total-ici"), await texte("#total-tout")], ["1", "17"]);
 
+  console.log("Nom du terminal");
+  const idInitial = await page.evaluate(function () { return localStorage.getItem("scan-inventaire-terminal"); });
+  verifier("créé au premier lancement", /^TC22-[2-9A-HJ-NP-Z]{4}$/.test(idInitial), true);
+  verifier("affiché pendant le scan", await texte("#btn-changer .intitule"), "Emplacement ✎ · " + idInitial);
+
   console.log("Persistance");
   await page.reload();
   await pause(300);
@@ -164,6 +176,20 @@ const A = ean(101), B = ean(102);
   verifier("ligne supprimée après confirmation", await lignes(), []);
   await tap("#btn-retour");
 
+  console.log("Renommer le terminal");
+  verifier("inchangé après rechargement", await texte("#btn-terminal .id-terminal"), idInitial);
+  await tap("#btn-terminal");
+  verifier("pas d'alerte avant le premier export", await page.locator("#ter-alerte").isVisible(), false);
+  await page.fill("#ter-saisie", "TC22;1");
+  await tap("#ter-ok");
+  verifier("nom incorrect refusé", await page.locator("#ter-erreur").isVisible(), true);
+  await page.fill("#ter-saisie", "tc22 1");
+  await scanner(A);
+  verifier("scan retiré du champ", [await page.inputValue("#ter-saisie"), await page.locator("#dlg-terminal").evaluate(function (d) { return d.open; })], ["tc22 1", true]);
+  await capture("11-terminal");
+  await tap("#ter-ok");
+  verifier("renommé", await texte("#btn-terminal .id-terminal"), "TC22-1");
+
   console.log("Export");
   await tap("#btn-export");
   verifier("compteurs exigés à l'export", await texte("#inf-erreur"), "Indiquez le ou les compteurs avant d'exporter.");
@@ -178,13 +204,21 @@ const A = ean(101), B = ean(102);
   await tap("#exp-envoyer");
   const p = (await page.evaluate(function () { return window.__partages; }))[0];
   const jour = await page.evaluate(function () { return localDayKey(new Date()); });
+  const sansHeure = function (t) { // chaque export a son propre horodatage
+    return t.replace(/;\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d;/g, ";<ISO>;");
+  };
   const contenu = Buffer.from(p.octets).toString("utf8");
-  verifier("partage : le fichier seul", [p.cles, p.type, /^inventaire_Zoe_Tom_\d{4}-\d\d-\d\d_\d\dh\d\d\.csv$/.test(p.nom)], [["files"], "text/csv", true]);
-  verifier("contenu exporté", contenu, "\ufeffemplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire\r\n" +
-    ["I012;I012;" + A + ";1;2", "I012;I012;" + B + ";1;12", "I012;I012;" + B + ";2;2"].map(function (l) { return l + ";Zoé, Tom;" + jour + "\r\n"; }).join(""));
+  verifier("partage : le fichier seul", [p.cles, p.type, /^inventaire_TC22-1_Zoe_Tom_\d{4}-\d\d-\d\d_\d\dh\d\d\.csv$/.test(p.nom)], [["files"], "text/csv", true]);
+  verifier("contenu exporté", sansHeure(contenu), "\ufeffid_terminal;horodatage_export;emplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire\r\n" +
+    ["I012;I012;" + A + ";1;2", "I012;I012;" + B + ";1;12", "I012;I012;" + B + ";2;2"].map(function (l) { return "TC22-1;<ISO>;" + l + ";Zoé, Tom;" + jour + "\r\n"; }).join(""));
   await tap("#btn-export");
   const [telechargement] = await Promise.all([page.waitForEvent("download"), page.locator("#exp-telecharger").tap()]);
-  verifier("téléchargement : même contenu", fs.readFileSync(await telechargement.path(), "utf8"), contenu);
+  verifier("téléchargement : même contenu", sansHeure(fs.readFileSync(await telechargement.path(), "utf8")), sansHeure(contenu));
+  await pause();
+  await tap("#btn-terminal");
+  verifier("renommer après un export : alerte", (await texte("#ter-alerte")).startsWith("⚠ Déjà exporté sous « TC22-1 »"), true);
+  await page.locator('#dlg-terminal button[value="annuler"]').tap();
+  await pause();
 
   console.log("Deux onglets et nouvel inventaire");
   const autre = await contexte.newPage();
@@ -204,10 +238,56 @@ const A = ean(101), B = ean(102);
   verifier("annuler ne vide rien", (await texte("#total-global")).replace(/\s+/g, " "), "17 articles");
   await tap("#btn-vider");
   await tap("#conf-ok");
-  verifier("vidé, compteurs conservés", [await page.locator(".carte-emplacement").count(), await texte("#infos-compteurs")], [0, "Zoé, Tom"]);
+  verifier("vidé, compteurs et terminal conservés", [await page.locator(".carte-emplacement").count(), await texte("#infos-compteurs"), await texte("#btn-terminal .id-terminal")],
+    [0, "Zoé, Tom", "TC22-1"]);
 
   verifier("aucune erreur dans la page", erreurs, []);
   verifier("aucune requête hors de l'appli", requetes.filter(function (u) { return !u.startsWith(base) && !u.startsWith("blob:"); }), []);
+
+  // Politique de sécurité : tous les hôtes répondent (réponses simulées), seul le navigateur bloque.
+  console.log("Réseau");
+  const ctx = await navigateur.newContext();
+  await ctx.route(function (u) { return u.hostname !== "127.0.0.1"; }, function (route) {
+    route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, contentType: "text/javascript", body: "window.charge = (window.charge || 0) + 1;" });
+  });
+  const essayer = async function (politique) {
+    const p = await ctx.newPage();
+    await p.goto(base + "essai-csp/" + politique);
+    const r = await p.evaluate(async function () {
+      const script = function (u) { return new Promise(function (ok) {
+        const s = document.createElement("script");
+        s.onload = function () { ok(true); }; s.onerror = function () { ok(false); };
+        s.src = u; document.head.appendChild(s);
+      }); };
+      const image = function (u) { return new Promise(function (ok) {
+        document.addEventListener("securitypolicyviolation", function (e) { if (e.blockedURI.startsWith(u)) ok(false); });
+        const i = new Image(); i.onload = i.onerror = function () { ok("non bloquée"); }; i.src = u + "/x.png";
+        setTimeout(function () { ok("sans réponse"); }, 2000);
+      }); };
+      const appel = function (u) { return fetch(u, { method: "POST", body: "x" }).then(function () { return true; }, function () { return false; }); };
+      return {
+        scriptJsdelivr: await script("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"),
+        scriptJsdelivrHttp: await script("http://cdn.jsdelivr.net/npm/x.js"),
+        scriptAutreSousDomaine: await script("https://autre.jsdelivr.net/x.js"),
+        scriptAutreHote: await script("https://exemple.com/x.js"),
+        envoiJsdelivr: await appel("https://cdn.jsdelivr.net/x"),
+        envoiAutreHote: await appel("https://exemple.com/x"),
+        imageAutreHote: await image("https://exemple.com"),
+        imageJsdelivr: await image("https://cdn.jsdelivr.net"),
+      };
+    });
+    await p.close();
+    return r;
+  };
+  const tout = { scriptJsdelivr: false, scriptJsdelivrHttp: false, scriptAutreSousDomaine: false, scriptAutreHote: false,
+    envoiJsdelivr: false, envoiAutreHote: false, imageAutreHote: false, imageJsdelivr: false };
+  const pc = await essayer("avecLibrairies");
+  verifier("écrans PC : seuls les scripts de https://cdn.jsdelivr.net passent", pc, Object.assign({}, tout, { scriptJsdelivr: true }));
+  const scan = await essayer("sansLibrairie");
+  verifier("accueil et Scan : rien ne passe", scan, tout);
+  CSP.aucune = "";
+  const temoin = await essayer("aucune");
+  verifier("témoin sans politique : tout passerait", [temoin.scriptAutreHote, temoin.envoiAutreHote], [true, true]);
 
   await navigateur.close();
   serveur.close();

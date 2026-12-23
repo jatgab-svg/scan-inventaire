@@ -42,6 +42,14 @@ function dayKeyToFr(jour) {
   return p[2] + "/" + p[1] + "/" + p[0];
 }
 
+// Date -> ISO 8601 à l'heure locale avec décalage : "2026-12-23T16:42:10+01:00"
+function horodatageIso(date) {
+  const d = -date.getTimezoneOffset(); // minutes d'avance sur UTC
+  const a = Math.abs(d);
+  return localDayKey(date) + "T" + pad2(date.getHours()) + ":" + pad2(date.getMinutes()) + ":" + pad2(date.getSeconds()) +
+    (d < 0 ? "-" : "+") + pad2(Math.floor(a / 60)) + ":" + pad2(a % 60);
+}
+
 function estJourValide(jour) {
   if (typeof jour !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(jour)) return false;
   const p = jour.split("-").map(Number);
@@ -56,7 +64,11 @@ function pourNomFichier(texte) {
 
 /* --- CSV des comptages (format commun à l'écran Scan et aux écrans PC) --- */
 
-const COLONNES_COMPTAGE = ["emplacement_trouve", "emplacement_retenu", "ean", "choix", "quantite", "compteurs", "date_inventaire"];
+// TODO étape 2, import des comptages : chaque export contient tout l'inventaire de son terminal. Pour un même
+// id_terminal, ne garder que le fichier au horodatage_export le plus récent (comparer les instants, pas les textes),
+// ignorer les autres et l'afficher : « 2 fichiers ignorés pour TC22-1 : remplacés par l'export de 16 h 42 ».
+// Même terminal et même horodatage = le même fichier : compté une seule fois.
+const COLONNES_COMPTAGE = ["id_terminal", "horodatage_export", "emplacement_trouve", "emplacement_retenu", "ean", "choix", "quantite", "compteurs", "date_inventaire"];
 
 function champCsv(valeur) {
   const t = String(valeur);

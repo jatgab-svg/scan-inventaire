@@ -2,15 +2,18 @@
 // Les fichiers testés sont exactement ceux chargés par les pages.
 "use strict";
 
+process.env.TZ = "Europe/Paris"; // les horodatages attendus sont à l'heure française
+
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { execFileSync } = require("child_process");
 
+const CSP = require("./csp.js");
 const lire = function (f) { return fs.readFileSync(path.join(__dirname, f), "utf8"); };
 const NOMS = ["isValidEan13", "lireEmplacement", "estJourValide", "pourNomFichier", "versCsv", "etatVide", "lireEtat",
   "actualiserDate", "cleLigne", "somme", "emplacementsComptes", "analyserCode", "traiterCode", "annulerDernierScan",
-  "modifierLigne", "supprimerLigne", "toucheQuantite", "nomExport", "contenuExport", "noterExport"];
+  "modifierLigne", "supprimerLigne", "genererIdTerminal", "lireIdTerminal", "horodatageIso", "fichierExport", "toucheQuantite", "nomExport", "contenuExport", "noterExport"];
 const L = vm.runInNewContext(lire("js/commun.js") + "\n" + lire("js/scan-logique.js") + "\n;({ " + NOMS.join(", ") + " });", {});
 
 let total = 0;
@@ -157,18 +160,40 @@ test("date choisie à la main conservée", function () {
 });
 test("31/02 refusé", function () { egal([L.estJourValide("2026-02-31"), L.estJourValide(""), L.estJourValide("2026-12-23")], [false, false, true]); });
 
+console.log("Identifiant du terminal");
+test("généré : TC22- et 4 signes", function () {
+  egal(L.genererIdTerminal([0, 31, 32, 255]), "TC22-2Z2Z");
+  egal(L.lireIdTerminal(L.genererIdTerminal([7, 90, 200, 13])) !== null, true);
+});
+[["tc22-1", "TC22-1"], [" TC22 2 ", "TC22-2"], ["RESERVE", "RESERVE"], ["", null], ["-1", null], ["TC22;1", null], ["TC22_1", null],
+  ["A".repeat(21), null]].forEach(function (c) {
+  test("nom « " + c[0] + " » → " + c[1], function () { egal(L.lireIdTerminal(c[0]), c[1]); });
+});
+test("horodatage ISO, heure d'hiver et heure d'été", function () {
+  egal([L.horodatageIso(le(2026, 12, 23, 16, 42)), L.horodatageIso(le(2026, 7, 1, 9, 5))],
+    ["2026-12-23T16:42:00+01:00", "2026-07-01T09:05:00+02:00"]);
+});
+
 console.log("Export");
 test("nom du fichier", function () {
-  egal(L.nomExport("Zoé / Équipe 2", le(2026, 12, 23, 9, 5)), "inventaire_Zoe_Equipe_2_2026-12-23_09h05.csv");
+  egal(L.nomExport("TC22-7F3A", "Zoé / Équipe 2", le(2026, 12, 23, 9, 5)), "inventaire_TC22-7F3A_Zoe_Equipe_2_2026-12-23_09h05.csv");
 });
 test("contenu exact, trié, BOM et CRLF", function () {
   const e = etatEn("J003");
   e.compteurs = "Zoé ; Tom";
+  const t = "TC22-1;2026-12-23T16:42:00+01:00;";
   L.traiterCode(e, B, 2); e.choix = "2"; L.traiterCode(e, B, 1); L.traiterCode(e, "I012", 1); L.traiterCode(e, A, 1);
-  egal(L.contenuExport(e), "\ufeffemplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire\r\n" +
-    "I012;I012;" + A + ";2;1;\"Zoé ; Tom\";2026-12-23\r\n" +
-    "J003;J003;" + B + ";1;2;\"Zoé ; Tom\";2026-12-23\r\n" +
-    "J003;J003;" + B + ";2;1;\"Zoé ; Tom\";2026-12-23\r\n");
+  egal(L.contenuExport(e, "TC22-1", le(2026, 12, 23, 16, 42)), "\ufeffid_terminal;horodatage_export;emplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire\r\n" +
+    t + "I012;I012;" + A + ";2;1;\"Zoé ; Tom\";2026-12-23\r\n" +
+    t + "J003;J003;" + B + ";1;2;\"Zoé ; Tom\";2026-12-23\r\n" +
+    t + "J003;J003;" + B + ";2;1;\"Zoé ; Tom\";2026-12-23\r\n");
+});
+test("nom et contenu du fichier portent la même heure", function () {
+  const e = etatEn("I012");
+  e.compteurs = "Zoé";
+  L.traiterCode(e, A, 1);
+  const f = L.fichierExport(e, "TC22-1", le(2026, 12, 23, 16, 42));
+  egal([f.nom, f.contenu.includes("\r\nTC22-1;2026-12-23T16:42:00+01:00;I012;")], ["inventaire_TC22-1_Zoe_2026-12-23_16h42.csv", true]);
 });
 test("modifié / exporté", function () {
   const e = etatEn("I012");
@@ -184,7 +209,11 @@ test("les pages ne chargent rien d'extérieur, sauf cdn.jsdelivr.net", function 
     (lire(f).match(/(?:src|href)="(?:https?:)?\/\/[^"]+/g) || []).forEach(function (u) {
       if (!u.includes("//cdn.jsdelivr.net/")) throw new Error(f + " : " + u);
     });
-    if (!lire(f).includes("connect-src 'none'")) throw new Error(f + " : politique de sécurité absente");
+    // Seules les pages PC pourront charger des librairies, et seulement depuis jsDelivr.
+    const attendue = CSP[f === "index.html" || f === "scan.html" ? "sansLibrairie" : "avecLibrairies"];
+    if (!lire(f).includes('<meta http-equiv="Content-Security-Policy" content="' + attendue + '">')) {
+      throw new Error(f + " : politique de sécurité absente ou différente de celle de csp.js");
+    }
   });
 });
 test("scan.html ne charge aucune librairie", function () { egal(/https?:\/\//.test(lire("scan.html")), false); });

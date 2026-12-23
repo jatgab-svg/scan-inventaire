@@ -17,7 +17,10 @@
 
 <!-- ===== Inventaire : liste des emplacements ===== -->
 <div id="ecran-liste" class="ecran">
-  <header class="bandeau-accueil">Scan inventaire</header>
+  <header class="bandeau-accueil bandeau-liste">
+    <span>Scan inventaire</span>
+    <button id="btn-terminal" type="button" aria-label="Nom du terminal"><span class="id-terminal"></span> ⋮</button>
+  </header>
   <div id="msg-liste" class="message" role="status" aria-live="polite"></div>
   <input id="scan-liste" class="scan-cache" type="text" inputmode="none" autocomplete="off"
          autocorrect="off" autocapitalize="off" spellcheck="false" tabindex="-1" aria-hidden="true">
@@ -46,7 +49,7 @@
 <div id="ecran-scan" class="ecran" hidden>
   <header id="bandeau-emplacement">
     <button id="btn-changer" type="button" aria-label="Changer d'emplacement">
-      <span class="intitule">Emplacement ✎</span>
+      <span class="intitule">Emplacement ✎ · <span class="id-terminal"></span></span>
       <span id="emplacement"></span>
     </button>
     <div class="totaux">
@@ -103,6 +106,21 @@
     <div class="boutons">
       <button value="annuler" class="annuler">Annuler</button>
       <button type="button" id="inf-ok" class="valider">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-terminal">
+  <form method="dialog">
+    <h2>Nom du terminal</h2>
+    <input id="ter-saisie" class="saisie code" type="text" autocomplete="off" autocorrect="off" maxlength="40"
+           autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="ex. TC22-1" aria-label="Nom du terminal">
+    <p class="sous">Chaque terminal doit avoir un nom différent : sur le PC, seul le dernier export de chaque nom est compté.</p>
+    <p id="ter-alerte" class="alerte"></p>
+    <p class="erreur-saisie" id="ter-erreur"></p>
+    <div class="boutons">
+      <button value="annuler" class="annuler">Annuler</button>
+      <button type="button" id="ter-ok" class="valider">Enregistrer</button>
     </div>
   </form>
 </dialog>

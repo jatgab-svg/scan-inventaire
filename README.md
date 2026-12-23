@@ -34,15 +34,24 @@ pour cette appli : l'appli émet elle-même un bip différent selon que le scan 
 - **Qté** : à régler avant de scanner un carton complet ; revient à 1 après le scan.
 - **Corrections** : « Annuler le dernier scan », ou toucher une ligne pour changer la quantité ou le choix, ou la supprimer.
   Une correction à la main remet à zéro la liste des scans annulables.
+- **Nom du terminal** : créé au premier lancement (ex. `TC22-7F3A`), affiché en haut. Toucher « ⋮ » pour le changer (`TC22-1`, `TC22-2`…),
+  de préférence avant de compter. Deux terminaux ne doivent jamais porter le même nom.
 - **Exporter** : « Envoyer au PC » (partage Android) ou « Télécharger ». On peut continuer à compter puis exporter de nouveau :
-  chaque export contient tout l'inventaire du terminal, le dernier fichier remplace donc les précédents.
-- **Nouvel inventaire** : efface les comptages du terminal, après confirmation.
+  chaque export contient tout l'inventaire du terminal. À l'import sur PC (étape 2), seul l'export le plus récent de chaque terminal sera compté.
+- **Nouvel inventaire** : efface les comptages du terminal, après confirmation. Le nom du terminal est conservé.
+  Ne pas l'utiliser au milieu d'un inventaire : l'export suivant remplacerait le précédent sans en contenir les comptages.
 
-Fichier produit : `inventaire_<compteurs>_<AAAA-MM-JJ_HHhMM>.csv`, UTF-8 avec BOM, séparateur point-virgule :
+Fichier produit : `inventaire_<id_terminal>_<compteurs>_<AAAA-MM-JJ_HHhMM>.csv`, UTF-8 avec BOM, séparateur point-virgule :
 
 ```
-emplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire
+id_terminal;horodatage_export;emplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire
 ```
+
+## Réseau
+
+Chaque page porte une politique de sécurité (CSP) que le navigateur applique : aucun envoi de données n'est possible.
+Accueil et Scan ne chargent rien d'extérieur ; les écrans PC pourront seulement charger des scripts depuis `https://cdn.jsdelivr.net`.
+Les deux lignes sont dans `csp.js`, et les tests vérifient que chaque page porte la bonne.
 
 ## Tests
 

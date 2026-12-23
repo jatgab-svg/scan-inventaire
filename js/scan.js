@@ -3,6 +3,7 @@
 
 // scan-departs partage la même adresse (github.io), donc le même stockage : la clé doit rester distincte.
 const CLE_COMPTAGE = "scan-inventaire-comptage-v1";
+const CLE_TERMINAL = "scan-inventaire-terminal"; // à part : conservé par « Nouvel inventaire »
 const PARTAGE_FICHIERS = partagePossible("text/csv", "csv");
 const TACTILE = window.matchMedia("(pointer: coarse)").matches;
 
@@ -19,6 +20,8 @@ let enScan = false;           // vrai sur l'écran de scan, faux sur la liste de
 let quantite = 1;             // quantité du prochain scan
 let quantiteNeuve = true;     // le prochain chiffre du pavé remplace la valeur affichée
 let etat = charger();
+let idTerminal = null;        // nom du terminal, écrit dans chaque export
+idTerminal = chargerTerminal();
 
 /* --- Stockage --- */
 
@@ -45,7 +48,23 @@ function sauver() {
 
 // Reprend l'état sauvegardé si l'appli est ouverte dans deux onglets (sinon l'un écraserait l'autre).
 function relire() {
-  if (sauvegardeOk) etat = charger();
+  if (!sauvegardeOk) return;
+  etat = charger();
+  idTerminal = chargerTerminal();
+}
+
+// Identifiant fixe du terminal, créé au premier lancement.
+function chargerTerminal() {
+  let id = null;
+  try { id = lireIdTerminal(localStorage.getItem(CLE_TERMINAL) || ""); } catch (err) { id = null; }
+  if (id) return id;
+  id = idTerminal || genererIdTerminal(crypto.getRandomValues(new Uint8Array(4)));
+  enregistrerTerminal(id);
+  return id;
+}
+
+function enregistrerTerminal(id) {
+  try { localStorage.setItem(CLE_TERMINAL, id); return true; } catch (err) { return false; }
 }
 
 function zoneMessage() { return enScan ? msgScan : msgListe; }
@@ -55,6 +74,7 @@ function zoneMessage() { return enScan ? msgScan : msgListe; }
 function articles(n) { return n + (n > 1 ? " articles" : " article"); }
 
 function afficher() {
+  document.querySelectorAll(".id-terminal").forEach(function (n) { n.textContent = idTerminal; });
   if (enScan) afficherScan(); else afficherListe();
 }
 
@@ -180,7 +200,7 @@ function montrerListe() {
   remettreQuantite();
   ecranScan.hidden = true;
   ecranListe.hidden = false;
-  afficherListe();
+  afficher();
   reprendreFocus();
 }
 
@@ -189,7 +209,7 @@ function montrerScan() {
   remettreQuantite();
   ecranListe.hidden = true;
   ecranScan.hidden = false;
-  afficherScan();
+  afficher();
   $("liste").scrollTop = 0;
   reprendreFocus();
 }
@@ -246,7 +266,7 @@ document.addEventListener("visibilitychange", function () {
 window.addEventListener("focus", reprendreFocus);
 window.addEventListener("pageshow", reprendreFocus);
 window.addEventListener("storage", function (ev) {
-  if (ev.key === CLE_COMPTAGE || ev.key === null) rafraichir();
+  if (ev.key === CLE_COMPTAGE || ev.key === CLE_TERMINAL || ev.key === null) rafraichir();
 });
 
 function rafraichir() {
@@ -259,6 +279,10 @@ function rafraichir() {
 
 /* --- Scan --- */
 
+// TODO étape 3, alerte « mal rangé » : elle ne suit PAS la règle « scan refusé pendant qu'une fenêtre est ouverte ».
+// Un nouveau scan pendant l'alerte vaut « Compter ici » pour l'article en attente, puis il est traité normalement.
+// L'alerte doit donc être un bloc de la page (comme #pave-quantite), jamais un <dialog> : le champ de scan garde
+// le focus, et c'est ici, avant traiterCode(), que l'article en attente est validé.
 function traiterScan(code) {
   const r = traiterCode(etat, code, quantite);
   if (r.resultat === "ok") {
@@ -297,6 +321,7 @@ $("btn-annuler").addEventListener("click", function () {
 
 // Le scanner envoie Entrée : dans un dialogue, Entrée ne doit jamais valider un bouton.
 // Un scan fait pendant qu'un dialogue est ouvert n'est pas compté : on le dit à l'opérateur.
+// (L'alerte « mal rangé » de l'étape 3 fera exception : voir traiterScan.)
 dialogues.forEach(function (d) {
   let frappes = "";
   d.addEventListener("keydown", function (ev) {
@@ -414,6 +439,36 @@ saisieCompteurs.addEventListener("keydown", function (ev) {
 // Sur le TC22 la date se choisit au doigt : on ignore les touches, sinon un scan la modifierait.
 saisieDate.addEventListener("keydown", function (ev) { if (TACTILE) ev.preventDefault(); });
 
+/* --- Nom du terminal --- */
+
+const saisieTerminal = $("ter-saisie");
+
+$("btn-terminal").addEventListener("click", async function () {
+  saisieTerminal.value = idTerminal;
+  // Renommer après un export laisserait deux fichiers aux noms différents : le PC les additionnerait.
+  $("ter-alerte").textContent = etat.exporteLe && etat.lignes.length > 0
+    ? "⚠ Déjà exporté sous « " + idTerminal + " ». Si vous changez le nom, supprimez ces fichiers et exportez de nouveau, sinon tout serait compté deux fois."
+    : "";
+  if (await ouvrirDialogue($("dlg-terminal")) !== "ok") return;
+  const id = lireIdTerminal(saisieTerminal.value);
+  if (id === idTerminal) return;
+  idTerminal = id;
+  if (etat.lignes.length > 0) etat.modifie = true; // le nom est dans le fichier exporté
+  const ok = enregistrerTerminal(id);
+  sauver();
+  afficher();
+  if (ok && sauvegardeOk) afficherMessage(msgListe, "info", "Terminal " + id);
+});
+
+function validerTerminal() {
+  if (lireIdTerminal(saisieTerminal.value)) $("dlg-terminal").close("ok");
+  else $("ter-erreur").textContent = "Lettres, chiffres et tirets, 20 caractères au plus. Exemple : TC22-1";
+}
+$("ter-ok").addEventListener("click", validerTerminal);
+saisieTerminal.addEventListener("keydown", function (ev) {
+  if (ev.key === "Enter" && !retirerScan(saisieTerminal)) saisieTerminal.blur(); // ferme le clavier
+});
+
 /* --- Correction d'une ligne --- */
 
 const correction = { choix: "1", quantite: 1, neuve: true };
@@ -482,12 +537,12 @@ if (!PARTAGE_FICHIERS) {
 
 $("btn-export").addEventListener("click", async function () {
   if (etat.lignes.length === 0) return;
-  // Le nom des compteurs distingue les fichiers des différents TC22 : il est exigé ici.
+  // Les compteurs figurent sur la feuille de comptage (case NOMS) : ils sont exigés ici.
   if (!etat.compteurs) {
     const ok = await demanderInfos("Indiquez le ou les compteurs avant d'exporter.");
     if (!ok || !etat.compteurs) return;
   }
-  fichierPret = fichierExport(etat, new Date());
+  fichierPret = fichierExport(etat, idTerminal, new Date());
   const n = emplacementsComptes(etat).length;
   $("exp-resume").textContent = articles(somme(etat.lignes)) + " dans " + n + (n > 1 ? " emplacements" : " emplacement");
   $("exp-nom").textContent = fichierPret.nom;

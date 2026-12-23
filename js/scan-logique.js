@@ -9,9 +9,10 @@ const CHOIX = ["1", "2", "S"];
 const QUANTITE_MAX = 9999;
 const ANNULATIONS_MAX = 50; // nombre de scans que l'on peut annuler à la suite
 
-function etatVide(maintenant) {
+function etatVide(maintenant, idSession) {
   return {
     version: 1,
+    idSession: idSession, // identifie cet inventaire dans les exports ; change à chaque « Nouvel inventaire »
     compteurs: "",
     date: localDayKey(maintenant),
     dateChoisie: false,   // vrai si la date a été fixée à la main
@@ -30,11 +31,13 @@ function ligneValide(l) {
 }
 
 // Relit un état sauvegardé. Renvoie null s'il est inexploitable.
-function lireEtat(brut, maintenant) {
+// idSecours : identifiant de session donné à un état sauvegardé avant l'ajout des sessions.
+function lireEtat(brut, maintenant, idSecours) {
   let e = null;
   try { e = JSON.parse(brut); } catch (err) { return null; }
   if (!e || e.version !== 1 || !Array.isArray(e.lignes)) return null;
-  const etat = Object.assign(etatVide(maintenant), e);
+  const etat = Object.assign(etatVide(maintenant, idSecours), e);
+  if (!/^S[2-9A-Z]{7}$/.test(etat.idSession)) etat.idSession = idSecours;
   etat.lignes = etat.lignes.filter(ligneValide);
   etat.annulables = Array.isArray(etat.annulables) ? etat.annulables.filter(ligneValide) : [];
   if (!CHOIX.includes(etat.choix)) etat.choix = "1";
@@ -172,13 +175,22 @@ function toucheQuantite(valeur, touche, neuve) {
   return { valeur: n, neuve: false };
 }
 
-/* --- Identifiant du terminal --- */
+/* --- Identifiants du terminal et de la session --- */
 
 const SIGNES_ID = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // 32 signes, sans 0/O ni 1/I
 
-// Quatre octets aléatoires -> « TC22-7F3A »
+function signesAleatoires(octets) {
+  return Array.from(octets).map(function (o) { return SIGNES_ID[o % 32]; }).join("");
+}
+
+// 4 octets aléatoires -> « TC22-7F3A »
 function genererIdTerminal(octets) {
-  return "TC22-" + Array.from(octets).slice(0, 4).map(function (o) { return SIGNES_ID[o % 32]; }).join("");
+  return "TC22-" + signesAleatoires(octets);
+}
+
+// 7 octets aléatoires -> 8 caractères. Le « S » initial évite qu'Excel lise un identifiant comme 2345E678 en nombre.
+function genererIdSession(octets) {
+  return "S" + signesAleatoires(octets);
 }
 
 // Nom saisi -> majuscules, espaces remplacés par des tirets ; null s'il est refusé.
@@ -202,7 +214,7 @@ function contenuExport(etat, idTerminal, maintenant) {
       (a.ean < b.ean ? -1 : a.ean > b.ean ? 1 : 0) || CHOIX.indexOf(a.choix) - CHOIX.indexOf(b.choix);
   });
   return versCsv([COLONNES_COMPTAGE].concat(lignes.map(function (l) {
-    return [idTerminal, horodatage, l.trouve, l.retenu, l.ean, l.choix, l.quantite, etat.compteurs, etat.date];
+    return [idTerminal, etat.idSession, horodatage, l.trouve, l.retenu, l.ean, l.choix, l.quantite, etat.compteurs, etat.date];
   })));
 }
 

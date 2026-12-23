@@ -134,7 +134,10 @@ const A = ean(101), B = ean(102);
   await scanner(A);
   verifier("totaux", [await texte("#total-ici"), await texte("#total-tout")], ["1", "17"]);
 
-  console.log("Nom du terminal");
+  console.log("Nom du terminal et session");
+  const session = function () { return page.evaluate(function () { return JSON.parse(localStorage.getItem("scan-inventaire-comptage-v1")).idSession; }); };
+  const sessionInitiale = await session();
+  verifier("session créée au premier lancement", /^S[2-9A-HJ-NP-Z]{7}$/.test(sessionInitiale), true);
   const idInitial = await page.evaluate(function () { return localStorage.getItem("scan-inventaire-terminal"); });
   verifier("créé au premier lancement", /^TC22-[2-9A-HJ-NP-Z]{4}$/.test(idInitial), true);
   verifier("affiché pendant le scan", await texte("#btn-changer .intitule"), "Emplacement ✎ · " + idInitial);
@@ -177,9 +180,8 @@ const A = ean(101), B = ean(102);
   await tap("#btn-retour");
 
   console.log("Renommer le terminal");
-  verifier("inchangé après rechargement", await texte("#btn-terminal .id-terminal"), idInitial);
+  verifier("terminal et session inchangés après rechargement", [await texte("#btn-terminal .id-terminal"), await session()], [idInitial, sessionInitiale]);
   await tap("#btn-terminal");
-  verifier("pas d'alerte avant le premier export", await page.locator("#ter-alerte").isVisible(), false);
   await page.fill("#ter-saisie", "TC22;1");
   await tap("#ter-ok");
   verifier("nom incorrect refusé", await page.locator("#ter-erreur").isVisible(), true);
@@ -209,16 +211,17 @@ const A = ean(101), B = ean(102);
   };
   const contenu = Buffer.from(p.octets).toString("utf8");
   verifier("partage : le fichier seul", [p.cles, p.type, /^inventaire_TC22-1_Zoe_Tom_\d{4}-\d\d-\d\d_\d\dh\d\d\.csv$/.test(p.nom)], [["files"], "text/csv", true]);
-  verifier("contenu exporté", sansHeure(contenu), "\ufeffid_terminal;horodatage_export;emplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire\r\n" +
-    ["I012;I012;" + A + ";1;2", "I012;I012;" + B + ";1;12", "I012;I012;" + B + ";2;2"].map(function (l) { return "TC22-1;<ISO>;" + l + ";Zoé, Tom;" + jour + "\r\n"; }).join(""));
+  verifier("contenu exporté", sansHeure(contenu), "\ufeffid_terminal;id_session;horodatage_export;emplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire\r\n" +
+    ["I012;I012;" + A + ";1;2", "I012;I012;" + B + ";1;12", "I012;I012;" + B + ";2;2"].map(function (l) { return "TC22-1;" + sessionInitiale + ";<ISO>;" + l + ";Zoé, Tom;" + jour + "\r\n"; }).join(""));
   await tap("#btn-export");
   const [telechargement] = await Promise.all([page.waitForEvent("download"), page.locator("#exp-telecharger").tap()]);
   verifier("téléchargement : même contenu", sansHeure(fs.readFileSync(await telechargement.path(), "utf8")), sansHeure(contenu));
   await pause();
   await tap("#btn-terminal");
-  verifier("renommer après un export : alerte", (await texte("#ter-alerte")).startsWith("⚠ Déjà exporté sous « TC22-1 »"), true);
-  await page.locator('#dlg-terminal button[value="annuler"]').tap();
-  await pause();
+  await page.fill("#ter-saisie", "TC22-9");
+  await tap("#ter-ok");
+  verifier("renommer après un export : sans conséquence", [await texte("#btn-terminal .id-terminal"), await session(), (await texte("#infos-export")).startsWith("✓ Exporté")],
+    ["TC22-9", sessionInitiale, true]);
 
   console.log("Deux onglets et nouvel inventaire");
   const autre = await contexte.newPage();
@@ -227,7 +230,7 @@ const A = ean(101), B = ean(102);
   await autre.keyboard.type("I012"); await autre.keyboard.press("Enter");
   await autre.keyboard.type(A); await autre.keyboard.press("Enter");
   await pause(300);
-  verifier("l'autre onglet voit le scan", (await texte("#total-global")).replace(/\s+/g, " "), "17 articles");
+  verifier("l'autre onglet voit le scan", [(await texte("#total-global")).replace(/\s+/g, " "), await session()], ["17 articles", sessionInitiale]);
   await autre.close();
   await page.bringToFront();
   await tap("#btn-vider");
@@ -239,7 +242,12 @@ const A = ean(101), B = ean(102);
   await tap("#btn-vider");
   await tap("#conf-ok");
   verifier("vidé, compteurs et terminal conservés", [await page.locator(".carte-emplacement").count(), await texte("#infos-compteurs"), await texte("#btn-terminal .id-terminal")],
-    [0, "Zoé, Tom", "TC22-1"]);
+    [0, "Zoé, Tom", "TC22-9"]);
+  const sessionSuivante = await session();
+  verifier("nouvelle session", [/^S[2-9A-HJ-NP-Z]{7}$/.test(sessionSuivante), sessionSuivante !== sessionInitiale], [true, true]);
+  await page.reload();
+  await pause(300);
+  verifier("nouvelle session conservée après rechargement", await session(), sessionSuivante);
 
   verifier("aucune erreur dans la page", erreurs, []);
   verifier("aucune requête hors de l'appli", requetes.filter(function (u) { return !u.startsWith(base) && !u.startsWith("blob:"); }), []);

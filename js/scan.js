@@ -20,20 +20,24 @@ let enScan = false;           // vrai sur l'écran de scan, faux sur la liste de
 let quantite = 1;             // quantité du prochain scan
 let quantiteNeuve = true;     // le prochain chiffre du pavé remplace la valeur affichée
 let etat = charger();
-let idTerminal = null;        // nom du terminal, écrit dans chaque export
+let idTerminal = null;        // nom du terminal, pour l'affichage et le nom des fichiers
 idTerminal = chargerTerminal();
 
 /* --- Stockage --- */
 
+function octetsAleatoires(n) { return crypto.getRandomValues(new Uint8Array(n)); }
+
+function nouvelEtat() { return etatVide(new Date(), genererIdSession(octetsAleatoires(7))); }
+
 function charger() {
   let brut = null;
   try { brut = localStorage.getItem(CLE_COMPTAGE); } catch (err) { brut = null; }
-  if (brut === null) return etatVide(new Date());
-  const lu = lireEtat(brut, new Date());
+  if (brut === null) return nouvelEtat();
+  const lu = lireEtat(brut, new Date(), genererIdSession(octetsAleatoires(7)));
   if (lu) return lu;
   // État illisible : on en garde une copie au lieu de l'écraser.
   try { localStorage.setItem(CLE_COMPTAGE + "-illisible", brut); } catch (err) { /* ignoré */ }
-  return etatVide(new Date());
+  return nouvelEtat();
 }
 
 function sauver() {
@@ -58,7 +62,7 @@ function chargerTerminal() {
   let id = null;
   try { id = lireIdTerminal(localStorage.getItem(CLE_TERMINAL) || ""); } catch (err) { id = null; }
   if (id) return id;
-  id = idTerminal || genererIdTerminal(crypto.getRandomValues(new Uint8Array(4)));
+  id = idTerminal || genererIdTerminal(octetsAleatoires(4));
   enregistrerTerminal(id);
   return id;
 }
@@ -445,19 +449,13 @@ const saisieTerminal = $("ter-saisie");
 
 $("btn-terminal").addEventListener("click", async function () {
   saisieTerminal.value = idTerminal;
-  // Renommer après un export laisserait deux fichiers aux noms différents : le PC les additionnerait.
-  $("ter-alerte").textContent = etat.exporteLe && etat.lignes.length > 0
-    ? "⚠ Déjà exporté sous « " + idTerminal + " ». Si vous changez le nom, supprimez ces fichiers et exportez de nouveau, sinon tout serait compté deux fois."
-    : "";
   if (await ouvrirDialogue($("dlg-terminal")) !== "ok") return;
   const id = lireIdTerminal(saisieTerminal.value);
   if (id === idTerminal) return;
   idTerminal = id;
-  if (etat.lignes.length > 0) etat.modifie = true; // le nom est dans le fichier exporté
-  const ok = enregistrerTerminal(id);
-  sauver();
   afficher();
-  if (ok && sauvegardeOk) afficherMessage(msgListe, "info", "Terminal " + id);
+  if (enregistrerTerminal(id)) afficherMessage(msgListe, "info", "Terminal " + id);
+  else afficherMessage(msgListe, "alerte", "⚠ Sauvegarde impossible sur ce terminal", "Nom non enregistré");
 });
 
 function validerTerminal() {
@@ -583,7 +581,7 @@ $("btn-vider").addEventListener("click", async function () {
   });
   if (!ok) return;
   const compteurs = etat.compteurs;
-  etat = etatVide(new Date());
+  etat = nouvelEtat(); // nouvelle session
   etat.compteurs = compteurs;
   sauver();
   afficherListe();

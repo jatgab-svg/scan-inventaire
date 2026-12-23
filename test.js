@@ -13,7 +13,7 @@ const CSP = require("./csp.js");
 const lire = function (f) { return fs.readFileSync(path.join(__dirname, f), "utf8"); };
 const NOMS = ["isValidEan13", "lireEmplacement", "estJourValide", "pourNomFichier", "versCsv", "etatVide", "lireEtat",
   "actualiserDate", "cleLigne", "somme", "emplacementsComptes", "analyserCode", "traiterCode", "annulerDernierScan",
-  "modifierLigne", "supprimerLigne", "genererIdTerminal", "lireIdTerminal", "horodatageIso", "fichierExport", "toucheQuantite", "nomExport", "contenuExport", "noterExport"];
+  "modifierLigne", "supprimerLigne", "genererIdTerminal", "genererIdSession", "lireIdTerminal", "horodatageIso", "fichierExport", "toucheQuantite", "nomExport", "contenuExport", "noterExport"];
 const L = vm.runInNewContext(lire("js/commun.js") + "\n" + lire("js/scan-logique.js") + "\n;({ " + NOMS.join(", ") + " });", {});
 
 let total = 0;
@@ -35,7 +35,7 @@ function ean(n) {
 }
 function le(a, m, j, h, mn) { return new Date(a, m - 1, j, h === undefined ? 10 : h, mn || 0); }
 function etatEn(emplacement) {
-  const e = L.etatVide(le(2026, 12, 23));
+  const e = L.etatVide(le(2026, 12, 23), "SABCDEFG");
   if (emplacement) L.traiterCode(e, emplacement, 1);
   return e;
 }
@@ -144,6 +144,16 @@ test("un état relu est identique", function () {
   L.traiterCode(e, A, 3);
   egal(L.lireEtat(JSON.stringify(e), le(2026, 12, 23)), e);
 });
+test("état d'avant les sessions : comptages gardés, identifiant ajouté", function () {
+  const e = etatEn("I012");
+  L.traiterCode(e, A, 3);
+  delete e.idSession;
+  const lu = L.lireEtat(JSON.stringify(e), le(2026, 12, 23), "SNEUVE22");
+  egal([lu.idSession, L.somme(lu.lignes)], ["SNEUVE22", 3]);
+});
+test("un identifiant de session existant n'est jamais remplacé", function () {
+  egal(L.lireEtat(JSON.stringify(etatEn("I012")), le(2026, 12, 23), "SNEUVE22").idSession, "SABCDEFG");
+});
 test("état illisible → null", function () { egal([L.lireEtat("{", le(2026, 1, 1)), L.lireEtat("{}", le(2026, 1, 1))], [null, null]); });
 test("la date suit le jour tant que rien n'est compté, puis se fige", function () {
   const e = etatEn("I012");
@@ -160,8 +170,11 @@ test("date choisie à la main conservée", function () {
 });
 test("31/02 refusé", function () { egal([L.estJourValide("2026-02-31"), L.estJourValide(""), L.estJourValide("2026-12-23")], [false, false, true]); });
 
-console.log("Identifiant du terminal");
-test("généré : TC22- et 4 signes", function () {
+console.log("Identifiants");
+test("session : 8 caractères, commence par une lettre", function () {
+  egal([L.genererIdSession([0, 1, 2, 11, 4, 5, 6]), /^S[2-9A-HJ-NP-Z]{7}$/.test(L.genererIdSession([255, 128, 77, 31, 32, 64, 9]))], ["S234D678", true]);
+});
+test("terminal : TC22- et 4 signes", function () {
   egal(L.genererIdTerminal([0, 31, 32, 255]), "TC22-2Z2Z");
   egal(L.lireIdTerminal(L.genererIdTerminal([7, 90, 200, 13])) !== null, true);
 });
@@ -181,9 +194,9 @@ test("nom du fichier", function () {
 test("contenu exact, trié, BOM et CRLF", function () {
   const e = etatEn("J003");
   e.compteurs = "Zoé ; Tom";
-  const t = "TC22-1;2026-12-23T16:42:00+01:00;";
+  const t = "TC22-1;SABCDEFG;2026-12-23T16:42:00+01:00;";
   L.traiterCode(e, B, 2); e.choix = "2"; L.traiterCode(e, B, 1); L.traiterCode(e, "I012", 1); L.traiterCode(e, A, 1);
-  egal(L.contenuExport(e, "TC22-1", le(2026, 12, 23, 16, 42)), "\ufeffid_terminal;horodatage_export;emplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire\r\n" +
+  egal(L.contenuExport(e, "TC22-1", le(2026, 12, 23, 16, 42)), "\ufeffid_terminal;id_session;horodatage_export;emplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire\r\n" +
     t + "I012;I012;" + A + ";2;1;\"Zoé ; Tom\";2026-12-23\r\n" +
     t + "J003;J003;" + B + ";1;2;\"Zoé ; Tom\";2026-12-23\r\n" +
     t + "J003;J003;" + B + ";2;1;\"Zoé ; Tom\";2026-12-23\r\n");
@@ -193,7 +206,7 @@ test("nom et contenu du fichier portent la même heure", function () {
   e.compteurs = "Zoé";
   L.traiterCode(e, A, 1);
   const f = L.fichierExport(e, "TC22-1", le(2026, 12, 23, 16, 42));
-  egal([f.nom, f.contenu.includes("\r\nTC22-1;2026-12-23T16:42:00+01:00;I012;")], ["inventaire_TC22-1_Zoe_2026-12-23_16h42.csv", true]);
+  egal([f.nom, f.contenu.includes("\r\nTC22-1;SABCDEFG;2026-12-23T16:42:00+01:00;I012;")], ["inventaire_TC22-1_Zoe_2026-12-23_16h42.csv", true]);
 });
 test("modifié / exporté", function () {
   const e = etatEn("I012");

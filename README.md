@@ -35,16 +35,17 @@ pour cette appli : l'appli émet elle-même un bip différent selon que le scan 
 - **Corrections** : « Annuler le dernier scan », ou toucher une ligne pour changer la quantité ou le choix, ou la supprimer.
   Une correction à la main remet à zéro la liste des scans annulables.
 - **Nom du terminal** : créé au premier lancement (ex. `TC22-7F3A`), affiché en haut. Toucher « ⋮ » pour le changer (`TC22-1`, `TC22-2`…),
-  de préférence avant de compter. Deux terminaux ne doivent jamais porter le même nom.
+  à tout moment. Il sert seulement à reconnaître le terminal sur le PC et dans le nom des fichiers.
 - **Exporter** : « Envoyer au PC » (partage Android) ou « Télécharger ». On peut continuer à compter puis exporter de nouveau :
-  chaque export contient tout l'inventaire du terminal. À l'import sur PC (étape 2), seul l'export le plus récent de chaque terminal sera compté.
-- **Nouvel inventaire** : efface les comptages du terminal, après confirmation. Le nom du terminal est conservé.
-  Ne pas l'utiliser au milieu d'un inventaire : l'export suivant remplacerait le précédent sans en contenir les comptages.
+  chaque export contient tous les comptages de la session en cours. À l'import sur PC (étape 2), seul l'export le plus récent
+  de chaque session sera compté, et les sessions différentes s'additionneront.
+- **Nouvel inventaire** : efface les comptages du terminal, après confirmation. Le nom du terminal est conservé,
+  une nouvelle session commence (`id_session`). Exporter d'abord : les comptages effacés ne sont plus que dans le fichier exporté.
 
 Fichier produit : `inventaire_<id_terminal>_<compteurs>_<AAAA-MM-JJ_HHhMM>.csv`, UTF-8 avec BOM, séparateur point-virgule :
 
 ```
-id_terminal;horodatage_export;emplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire
+id_terminal;id_session;horodatage_export;emplacement_trouve;emplacement_retenu;ean;choix;quantite;compteurs;date_inventaire
 ```
 
 ## Réseau

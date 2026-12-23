@@ -64,11 +64,17 @@ function pourNomFichier(texte) {
 
 /* --- CSV des comptages (format commun à l'écran Scan et aux écrans PC) --- */
 
-// TODO étape 2, import des comptages : chaque export contient tout l'inventaire de son terminal. Pour un même
-// id_terminal, ne garder que le fichier au horodatage_export le plus récent (comparer les instants, pas les textes),
-// ignorer les autres et l'afficher : « 2 fichiers ignorés pour TC22-1 : remplacés par l'export de 16 h 42 ».
-// Même terminal et même horodatage = le même fichier : compté une seule fois.
-const COLONNES_COMPTAGE = ["id_terminal", "horodatage_export", "emplacement_trouve", "emplacement_retenu", "ean", "choix", "quantite", "compteurs", "date_inventaire"];
+// TODO étape 2, import des comptages. Une session (id_session) va d'un « Nouvel inventaire » au suivant, et chaque
+// export contient tous les comptages de sa session. id_terminal ne sert qu'à l'affichage, jamais au regroupement.
+// 1. Même id_session : ne garder que le fichier au horodatage_export le plus récent (comparer les instants, pas les
+//    textes ; même horodatage = même fichier). Ignorer les autres et l'afficher :
+//    « 2 exports intermédiaires ignorés pour TC22-1, session du 23/12 matin » (jour et moment tirés de l'horodatage).
+// 2. Sessions différentes : toujours additionnées, que le terminal soit le même ou non.
+// 3. Alerte seulement si un même emplacement trouvé figure dans plusieurs sessions gardées. Pour chaque emplacement
+//    concerné, afficher par session le terminal, les compteurs, l'heure et le total compté, et laisser choisir :
+//    additionner, garder la session A, ou garder la session B (une seule parmi toutes s'il y en a plus de deux).
+//    Choix mémorisé avec les autres décisions, réversible.
+const COLONNES_COMPTAGE = ["id_terminal", "id_session", "horodatage_export", "emplacement_trouve", "emplacement_retenu", "ean", "choix", "quantite", "compteurs", "date_inventaire"];
 
 function champCsv(valeur) {
   const t = String(valeur);

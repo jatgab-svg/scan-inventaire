@@ -1,0 +1,12 @@
+{
+  "name": "scan-inventaire",
+  "private": true,
+  "description": "Inventaire par scan (Zebra TC22) et contrôle sur PC",
+  "scripts": {
+    "test": "node test.js",
+    "test:navigateur": "node test-navigateur.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

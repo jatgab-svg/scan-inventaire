@@ -1,0 +1,112 @@
+/* Style commun à tous les écrans, repris de scan-departs. */
+:root {
+  --fond: #111;
+  --texte: #fff;
+  --gris: #9e9e9e;
+  --vert: #1faa4b;
+  --orange: #ff8f00;
+  --rouge: #e53935;
+  --bleu: #1e6fd9;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--fond);
+  color: var(--texte);
+  font-family: Roboto, "Segoe UI", Arial, sans-serif;
+  font-size: 20px;
+}
+button { font: inherit; }
+button:active:not(:disabled) { filter: brightness(1.3); }
+.code { font-family: "Roboto Mono", Consolas, monospace; }
+.sous { color: var(--gris); font-size: 16px; }
+
+.bandeau-accueil {
+  padding: 12px 14px;
+  background: #263238;
+  font-size: 24px;
+  font-weight: 700;
+  text-align: center;
+  border-bottom: 2px solid #455a64;
+}
+
+/* ---- Messages ---- */
+.message {
+  min-height: 66px;
+  margin: 6px 12px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.message:empty { display: none; }
+.message .code { font-size: 17px; font-weight: 400; opacity: .95; overflow-wrap: anywhere; }
+.message.ok { background: #0f3d1e; color: #b9f6ca; border: 2px solid var(--vert); }
+.message.orange { background: #4a2a00; color: #ffe0b2; border: 2px solid var(--orange); }
+.message.erreur { background: #4a0f0f; color: #ffcdd2; border: 2px solid var(--rouge); }
+.message.info { background: #0d2a4d; color: #bbdefb; border: 2px solid var(--bleu); }
+.message.alerte { background: #4a0f0f; color: #fff; border: 2px solid var(--rouge); }
+
+/* ---- Retour plein écran ---- */
+#flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 10; }
+#flash.ok { background: var(--vert); animation: flash 450ms ease-out; }
+#flash.info { background: var(--bleu); animation: flash 450ms ease-out; }
+#flash.erreur { background: var(--rouge); animation: flash 800ms ease-out; }
+@keyframes flash { from { opacity: .85; } to { opacity: 0; } }
+
+/* ---- Dialogues ---- */
+dialog {
+  width: calc(100% - 24px);
+  max-width: 480px;
+  padding: 16px;
+  color: var(--texte);
+  background: #212121;
+  border: 2px solid #555;
+  border-radius: 14px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, .75); }
+dialog h2 { margin: 0 0 12px; font-size: 26px; }
+dialog p { margin: 0 0 12px; font-size: 21px; }
+dialog label { display: block; margin: 0 0 4px; font-size: 18px; color: #cfd8dc; }
+dialog .alerte {
+  padding: 10px; border-radius: 8px;
+  background: #4a0f0f; border: 2px solid var(--rouge);
+  color: #fff; font-weight: 700;
+}
+dialog .alerte:empty { display: none; }
+dialog .saisie {
+  width: 100%; margin-bottom: 12px; padding: 10px 12px;
+  font-size: 24px; color: #fff; background: #000;
+  border: 3px solid var(--bleu); border-radius: 10px;
+  color-scheme: dark;
+}
+dialog .saisie:not(.code) { font-family: inherit; }
+dialog .erreur-saisie { margin: 8px 0 0; color: #ff8a80; font-size: 18px; font-weight: 700; }
+dialog .erreur-saisie:empty { display: none; }
+dialog .boutons { display: flex; gap: 10px; margin-top: 14px; }
+dialog .boutons button {
+  flex: 1; min-height: 68px;
+  font-size: 21px; font-weight: 800;
+  color: #fff; border: none; border-radius: 12px;
+}
+dialog .annuler { background: #2b2b2b; border: 2px solid #777 !important; }
+dialog .valider { background: var(--bleu); }
+dialog .secondaire { background: #37474f; border: 2px solid #607d8b !important; }
+dialog .danger { background: var(--rouge); }
+dialog button:disabled { opacity: .5; }
+
+/* ---- Menu de l'appli ---- */
+.menu { max-width: 640px; margin: 0 auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+.menu .entree {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 18px 16px; color: #fff; text-decoration: none;
+  background: #1e1e1e; border: 2px solid #333; border-left: 14px solid var(--vert); border-radius: 12px;
+}
+.menu .entree b { font-size: 28px; }
+.menu .entree span { font-size: 18px; color: #cfd8dc; }
+.menu .inactive { border-left-color: #455a64; opacity: .55; }

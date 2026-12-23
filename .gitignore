@@ -1,0 +1,9 @@
+node_modules/
+
+# RÈGLE ABSOLUE : aucun vrai export Orli ni fichier de comptage dans ce dépôt public.
+# Seules les fausses données de /exemples peuvent être commitées.
+*.[cC][sS][vV]
+*.[xX][lL][sS]
+*.[xX][lL][sS][xXmMbB]
+referentiel_tc22*.json
+!/exemples/**

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#111111">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- Aucune donnée ne sort du navigateur : tout appel réseau autre que les fichiers de l'appli est bloqué. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'none'; form-action 'self'; base-uri 'none'">
+<title>Scan inventaire</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/scan.css">
+</head>
+<body class="tactile">
+
+<!-- ===== Inventaire : liste des emplacements ===== -->
+<div id="ecran-liste" class="ecran">
+  <header class="bandeau-accueil bandeau-liste">
+    <span>Scan inventaire</span>
+    <button id="btn-terminal" type="button" aria-label="Nom du terminal"><span class="id-terminal"></span> ⋮</button>
+  </header>
+  <div id="msg-liste" class="message" role="status" aria-live="polite"></div>
+  <input id="scan-liste" class="scan-cache" type="text" inputmode="none" autocomplete="off"
+         autocorrect="off" autocapitalize="off" spellcheck="false" tabindex="-1" aria-hidden="true">
+  <main class="defilant">
+    <button id="btn-infos" type="button" class="infos-inventaire">
+      <span id="infos-compteurs"></span>
+      <span id="infos-date" class="sous"></span>
+      <span class="modifier">Modifier</span>
+    </button>
+    <p id="total-global" class="total-global"></p>
+    <p id="infos-export" class="infos-export"></p>
+    <h2>Emplacements comptés</h2>
+    <ul id="liste-emplacements" class="liste-cartes"></ul>
+    <div class="bas-de-page">
+      <button id="btn-vider" type="button" class="discret">Nouvel inventaire</button>
+      <a href="index.html" class="discret">Menu de l'appli</a>
+    </div>
+  </main>
+  <footer>
+    <button id="btn-export" type="button" class="bleu">Exporter</button>
+    <button id="btn-emplacement" type="button" class="vert">+ Emplacement</button>
+  </footer>
+</div>
+
+<!-- ===== Scan dans un emplacement ===== -->
+<div id="ecran-scan" class="ecran" hidden>
+  <header id="bandeau-emplacement">
+    <button id="btn-changer" type="button" aria-label="Changer d'emplacement">
+      <span class="intitule">Emplacement ✎ · <span class="id-terminal"></span></span>
+      <span id="emplacement"></span>
+    </button>
+    <div class="totaux">
+      <span class="total-ici"><b id="total-ici">0</b> ici</span>
+      <span class="sous"><b id="total-tout">0</b> au total</span>
+    </div>
+  </header>
+  <div id="bandeau-choix" role="status"></div>
+  <div id="reglages">
+    <div id="choix" class="segments" role="group" aria-label="Choix"></div>
+    <button id="btn-quantite" type="button"><span>Qté</span> <b id="quantite">1</b></button>
+  </div>
+  <input id="scan" type="text" inputmode="none" autocomplete="off" autocorrect="off"
+         autocapitalize="off" spellcheck="false" enterkeyhint="done"
+         placeholder="Prêt à scanner" aria-label="Code-barres">
+  <div id="msg-scan" class="message" role="status" aria-live="polite"></div>
+  <ul id="liste"></ul>
+  <!-- Pavé de quantité : pas un dialogue, on peut scanner pendant qu'il est ouvert. -->
+  <div id="pave-quantite" class="panneau-bas" hidden>
+    <p>Quantité du prochain scan</p>
+    <div id="pave-affichage" class="affichage">1</div>
+    <div id="pave-touches" class="pave"></div>
+    <button id="pave-ok" type="button" class="vert">OK</button>
+  </div>
+  <footer>
+    <button id="btn-retour" type="button" class="gris">◀ Liste</button>
+    <button id="btn-annuler" type="button" class="orange">Annuler le dernier scan</button>
+  </footer>
+</div>
+
+<div id="flash"></div>
+
+<dialog id="dlg-emplacement">
+  <form method="dialog">
+    <h2>Emplacement</h2>
+    <input id="emp-saisie" class="saisie code" type="text" autocomplete="off" autocorrect="off"
+           autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ex. I012" aria-label="Emplacement">
+    <p class="erreur-saisie" id="emp-erreur"></p>
+    <div class="boutons">
+      <button value="annuler" class="annuler">Annuler</button>
+      <button type="button" id="emp-ok" class="valider">Ouvrir</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-infos">
+  <form method="dialog">
+    <h2>Inventaire</h2>
+    <label for="inf-compteurs">Compteur(s)</label>
+    <input id="inf-compteurs" class="saisie" type="text" autocomplete="off" spellcheck="false" maxlength="80" enterkeyhint="done">
+    <label for="inf-date">Date d'inventaire</label>
+    <input id="inf-date" class="saisie" type="date">
+    <p class="erreur-saisie" id="inf-erreur"></p>
+    <div class="boutons">
+      <button value="annuler" class="annuler">Annuler</button>
+      <button type="button" id="inf-ok" class="valider">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-terminal">
+  <form method="dialog">
+    <h2>Nom du terminal</h2>
+    <input id="ter-saisie" class="saisie code" type="text" autocomplete="off" autocorrect="off" maxlength="40"
+           autocapitalize="characters" spellcheck="false" enterkeyhint="done" placeholder="ex. TC22-1" aria-label="Nom du terminal">
+    <p class="sous">Il sert à reconnaître ce terminal sur le PC et dans le nom des fichiers.</p>
+    <p class="erreur-saisie" id="ter-erreur"></p>
+    <div class="boutons">
+      <button value="annuler" class="annuler">Annuler</button>
+      <button type="button" id="ter-ok" class="valider">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-ligne">
+  <form method="dialog">
+    <h2 id="lig-ean" class="code"></h2>
+    <div id="lig-choix" class="segments" role="group" aria-label="Choix"></div>
+    <div id="lig-quantite" class="affichage"></div>
+    <div id="lig-touches" class="pave"></div>
+    <p class="erreur-saisie"></p>
+    <div class="boutons">
+      <button value="supprimer" class="danger">Supprimer</button>
+      <button value="annuler" class="annuler" autofocus>Annuler</button>
+      <button value="ok" class="valider">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-confirm">
+  <form method="dialog">
+    <h2 id="conf-titre"></h2>
+    <p id="conf-texte"></p>
+    <p id="conf-alerte" class="alerte"></p>
+    <p class="erreur-saisie"></p>
+    <div class="boutons">
+      <button value="annuler" class="annuler" autofocus>Annuler</button>
+      <button value="ok" id="conf-ok" class="danger">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-export">
+  <form method="dialog">
+    <h2>Exporter</h2>
+    <p id="exp-resume"></p>
+    <p id="exp-nom"></p>
+    <p class="erreur-saisie" id="exp-erreur"></p>
+    <div class="boutons">
+      <button type="button" id="exp-envoyer" class="valider">Envoyer au PC</button>
+    </div>
+    <div class="boutons">
+      <button value="telecharger" id="exp-telecharger" class="secondaire">Télécharger</button>
+      <button value="annuler" class="annuler" autofocus>Annuler</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="js/commun.js"></script>
+<script src="js/interface.js"></script>
+<script src="js/scan-logique.js"></script>
+<script src="js/scan.js"></script>
+</body>
+</html>
